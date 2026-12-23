@@ -1,0 +1,17 @@
+#!/usr/bin/make -f
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+%:
+	dh $@
+
+# O Makefile não lê CPPFLAGS: as flags de hardening do Debian vão por CFLAGS.
+override_dh_auto_build:
+	dh_auto_build -- CFLAGS="$(CPPFLAGS) $(CFLAGS)"
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	$(MAKE) check CFLAGS="$(CPPFLAGS) $(CFLAGS)"
+endif
+
+override_dh_auto_install:
+	dh_auto_install -- PREFIX=/usr SYSCONFDIR=/etc

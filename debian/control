@@ -1,0 +1,18 @@
+Source: agbara-snapshots
+Section: admin
+Priority: optional
+Maintainer: Mateus Calixto <contato@mateuscalixto.com.br>
+Build-Depends: debhelper-compat (= 13), pkgconf | pkg-config, libgtk-3-dev, libglib2.0-dev, libbtrfsutil-dev
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+
+Package: agbara-snapshots
+Architecture: linux-any
+Depends: ${shlibs:Depends}, ${misc:Depends}, btrfs-progs, pkexec, polkitd
+Recommends: grub2-common, xfce-polkit | mate-polkit | lxpolkit | polkit-1-auth-agent
+Description: graphical Btrfs snapshot manager for Agbara Linux
+ GTK 3 application to list, create, delete, protect and restore Btrfs
+ snapshots, send and receive backups and apply retention rules.
+ .
+ Privileged operations run through a separate helper authorized by PolicyKit.
+ An APT hook creates a snapshot of the system before packages are changed.

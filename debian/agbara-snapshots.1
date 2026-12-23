@@ -1,0 +1,17 @@
+.TH AGBARA-SNAPSHOTS 1 "2026-12-22" "1.1.0" "Agbara Linux"
+.SH NAME
+agbara-snapshots \- gerenciador gráfico de snapshots Btrfs
+.SH SYNOPSIS
+.B agbara-snapshots
+.SH DESCRIPTION
+Lista, cria, exclui, protege e restaura snapshots Btrfs, envia e recebe
+backups. As operações privilegiadas pedem autenticação via PolicyKit.
+.SH FILES
+.TP
+.I /etc/agbara-snapshots.conf
+Ajustes do snapshot automático.
+.TP
+.I /etc/apt/apt.conf.d/80agbara-snapshots
+Gancho do APT.
+.SH AUTHOR
+Mateus Calixto
