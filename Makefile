@@ -43,10 +43,17 @@ integration:
 	sh tests/integration.sh
 	sh tests/integration-boot.sh
 	sh tests/integration-apt.sh
+	sh tests/integration-grub.sh
 
 install: all
 	install -Dm755 agbara-snapshots $(DESTDIR)$(PREFIX)/bin/agbara-snapshots
 	install -Dm755 agbara-snapshots-helper $(DESTDIR)$(HELPER_PATH)
+	install -Dm755 data/grub/agbara-snapshots-grub $(DESTDIR)$(PREFIX)/libexec/agbara-snapshots-grub
+	install -Dm755 data/grub/41_agbara-snapshots $(DESTDIR)$(SYSCONFDIR)/grub.d/41_agbara-snapshots
+	install -Dm755 data/initramfs/hook \
+	    $(DESTDIR)$(PREFIX)/share/initramfs-tools/hooks/agbara-snapshot
+	install -Dm755 data/initramfs/local-bottom \
+	    $(DESTDIR)$(PREFIX)/share/initramfs-tools/scripts/local-bottom/agbara-snapshot
 	install -d $(DESTDIR)$(PREFIX)/share/polkit-1/actions
 	sed 's|@HELPER_PATH@|$(HELPER_PATH)|' data/org.agbara.snapshots.policy.in \
 	    > $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.agbara.snapshots.policy
@@ -60,6 +67,10 @@ install: all
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/agbara-snapshots $(DESTDIR)$(HELPER_PATH) \
+	    $(DESTDIR)$(PREFIX)/libexec/agbara-snapshots-grub \
+	    $(DESTDIR)$(SYSCONFDIR)/grub.d/41_agbara-snapshots \
+	    $(DESTDIR)$(PREFIX)/share/initramfs-tools/hooks/agbara-snapshot \
+	    $(DESTDIR)$(PREFIX)/share/initramfs-tools/scripts/local-bottom/agbara-snapshot \
 	    $(DESTDIR)$(SYSCONFDIR)/apt/apt.conf.d/80agbara-snapshots \
 	    $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.agbara.snapshots.policy \
 	    $(DESTDIR)$(PREFIX)/share/applications/org.agbara.Snapshots.desktop

@@ -40,7 +40,8 @@ gboolean auto_in_chroot(void)
 gboolean op_auto(Ctx *c, GError **error)
 {
     AutoConf conf = load_conf(c);
-    if (!conf.enabled) return TRUE;
+    /* Na sessão de um snapshot nada persiste: não há o que fotografar. */
+    if (!conf.enabled || c->snapshot_boot) return TRUE;
 
     const FsInfo *fs = &c->listing->fs;
     if (fs->pending_reboot) {

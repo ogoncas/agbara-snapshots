@@ -10,7 +10,7 @@
 #define HELPER_PATH "/usr/libexec/agbara-snapshots-helper"
 #endif
 
-#define AGBARA_VERSION "1.1.0"
+#define AGBARA_VERSION "1.2.0"
 
 #define SNAPDIR_NAME  "@snapshots"      /* subvolume no topo (subvolid=5) */
 #define META_DIR_NAME ".agbara-meta"    /* metadados, um .ini por UUID */

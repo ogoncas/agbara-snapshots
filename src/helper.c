@@ -68,6 +68,35 @@ static Mnt *mnt_at(GPtrArray *mounts, const char *point)
     return NULL;
 }
 
+static gboolean booted_from_snapshot(const Ctx *c)
+{
+    g_autofree char *path = g_build_filename(c->sysroot, "proc/cmdline", NULL);
+    g_autofree char *data = NULL;
+    if (!g_file_get_contents(path, &data, NULL, NULL)) return FALSE;
+    g_auto(GStrv) w = g_strsplit_set(data, " \n", -1);
+    return g_strv_contains((const char *const *)w, "agbara.snapshot=1");
+}
+
+/* A montagem Btrfs da raiz. Num boot de snapshot "/" é um overlay sobre ela. */
+static Mnt *root_mount(Ctx *c, GPtrArray *mounts)
+{
+    Mnt *root = mnt_at(mounts, c->sysroot);
+    if (root && !strcmp(root->fstype, "overlay") && booted_from_snapshot(c)) {
+        g_autofree char *point = g_build_filename(c->sysroot, OVERLAY_LOWER, NULL);
+        Mnt *lower = mnt_at(mounts, point);
+        if (lower) {
+            c->snapshot_boot = TRUE;
+            return lower;
+        }
+    }
+    return root;
+}
+
+char *sys_file(const Ctx *c, const char *rel)
+{
+    return g_build_filename(c->sysroot, c->snapshot_boot ? OVERLAY_LOWER : "", rel, NULL);
+}
+
 char *run_btrfs(const char *const *args, GError **error)
 {
     g_autoptr(GPtrArray) argv = g_ptr_array_new();
@@ -124,7 +153,8 @@ static char *subvol_option(const char *opts)
 static char *configured_subvol(const Ctx *c, const char *point)
 {
     char *found = NULL;
-    if (!strcmp(point, "/")) {
+    /* Num boot de snapshot o cmdline aponta para o snapshot: vale só o fstab. */
+    if (!strcmp(point, "/") && !c->snapshot_boot) {
         g_autofree char *path = g_build_filename(c->sysroot, "proc/cmdline", NULL);
         g_autofree char *data = NULL;
         if (g_file_get_contents(path, &data, NULL, NULL)) {
@@ -137,7 +167,7 @@ static char *configured_subvol(const Ctx *c, const char *point)
         }
         if (found) return found;
     }
-    g_autofree char *path = g_build_filename(c->sysroot, "etc/fstab", NULL);
+    g_autofree char *path = sys_file(c, "etc/fstab");
     g_autofree char *data = NULL;
     if (!g_file_get_contents(path, &data, NULL, NULL)) return NULL;
     g_auto(GStrv) lines = g_strsplit(data, "\n", -1);
@@ -167,7 +197,7 @@ gboolean ctx_reload(Ctx *c, GError **error)
 {
     g_autoptr(GPtrArray) mounts = read_mounts(error);
     if (!mounts) return FALSE;
-    Mnt *root = mnt_at(mounts, c->sysroot);
+    Mnt *root = root_mount(c, mounts);
     if (!root) {
         g_set_error_literal(error, AGBARA_ERROR, EXIT_UNSUPPORTED, "Raiz não encontrada");
         return FALSE;
@@ -185,12 +215,14 @@ gboolean ctx_reload(Ctx *c, GError **error)
     l->fs.boot_separate = mnt_at(mounts, boot_point) != NULL;
 
     char *conf_root = configured_subvol(c, "/");
-    l->fs.root_subvol = conf_root ? conf_root : g_strdup(root->root + 1);
+    l->fs.root_subvol = conf_root ? conf_root : g_strdup(c->snapshot_boot ? "" : root->root + 1);
     char *conf_home = home ? configured_subvol(c, "/home") : NULL;
     l->fs.home_subvol = conf_home ? conf_home : g_strdup(home ? home->root + 1 : "");
     /* Se o que está montado difere do configurado, há um rollback esperando reboot. */
-    l->fs.pending_reboot = strcmp(root->root + 1, l->fs.root_subvol) ||
-                           (home && strcmp(home->root + 1, l->fs.home_subvol));
+    g_autofree char *restored = g_build_filename(c->sysroot, RESTORED_FLAG, NULL);
+    gboolean root_pending = c->snapshot_boot ? g_file_test(restored, G_FILE_TEST_EXISTS)
+                                             : strcmp(root->root + 1, l->fs.root_subvol) != 0;
+    l->fs.pending_reboot = root_pending || (home && strcmp(home->root + 1, l->fs.home_subvol));
 
     uint64_t default_id = 0;
     btrfs_util_get_default_subvolume(c->top, &default_id);
@@ -272,7 +304,7 @@ static gboolean ctx_init(Ctx *c, gboolean exclusive, int wait_seconds, GError **
 #endif
     g_autoptr(GPtrArray) mounts = read_mounts(error);
     if (!mounts) return FALSE;
-    Mnt *root = mnt_at(mounts, c->sysroot);
+    Mnt *root = root_mount(c, mounts);
     if (!root || strcmp(root->fstype, "btrfs")) {
         g_set_error_literal(error, AGBARA_ERROR, EXIT_UNSUPPORTED,
                             "O sistema de arquivos raiz não é Btrfs");
@@ -377,6 +409,10 @@ int main(int argc, char **argv)
             ok = op_import(&ctx, a[0], &error);
         }
     }
+
+    if (ok && (automatic || !strcmp(cmd, "create") || !strcmp(cmd, "delete") ||
+               !strcmp(cmd, "rollback") || !strcmp(cmd, "import")))
+        boot_refresh_menu(&ctx);
 
     if (ctx.top) umount2(ctx.top, MNT_DETACH);
     if (!ok) {

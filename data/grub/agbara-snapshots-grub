@@ -1,0 +1,111 @@
+#!/bin/sh
+# Gera /boot/grub/agbara-snapshots.cfg: uma entrada por snapshot inicializável de /.
+# Chamado pelo update-grub (/etc/grub.d/41_agbara-snapshots) e pelo helper após cada mudança.
+# AGBARA_ROOT existe só para os testes.
+set -u
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
+R="${AGBARA_ROOT:-}"
+OUT="$R/boot/grub/agbara-snapshots.cfg"
+CACHE="$R/var/cache/agbara-snapshots/initrd-hooks"
+MAX=20
+
+[ -d "$R/boot/grub" ] || exit 0
+[ "$(findmnt -no FSTYPE "${R:-/}")" = btrfs ] || exit 0
+DEV=$(findmnt -no SOURCE "${R:-/}" | sed 's/\[.*//')
+ROOT_UUID=$(findmnt -no UUID "${R:-/}")
+BOOT_UUID=$(findmnt -no UUID --target "$R/boot")
+[ -n "$DEV" ] && [ -n "$ROOT_UUID" ] && [ -n "$BOOT_UUID" ] || exit 0
+BOOT_REL=$(grub-mkrelpath "$R/boot") || exit 0
+BOOT_REL=${BOOT_REL%/}
+# Com LUKS o GRUB não lê a raiz: só servem os kernels que estão no /boot
+ENCRYPTED=0
+[ "$(lsblk -dno TYPE "$DEV" 2>/dev/null)" = crypt ] && ENCRYPTED=1
+
+GRUB_CMDLINE_LINUX=""; GRUB_CMDLINE_LINUX_DEFAULT=""
+for f in "$R/etc/default/grub" "$R"/etc/default/grub.d/*.cfg; do
+    [ -r "$f" ] && . "$f"
+done
+
+TOP=$(mktemp -d /run/agbara-grub.XXXXXX) || exit 0
+TMP="$OUT.new"
+cleanup() { umount "$TOP" 2>/dev/null; rmdir "$TOP" 2>/dev/null; rm -f "$TMP"; }
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+mount -t btrfs -o subvolid=5,nosuid,nodev,noexec "$DEV" "$TOP" || exit 0
+
+mkdir -p "${CACHE%/*}"
+touch "$CACHE"
+# O snapshot é somente leitura: sem o script no initramfs ele não inicializa direito
+has_hook() {
+    key=$(stat -c '%d:%i:%s:%Y' "$1") || return 1
+    ans=$(awk -v k="$key" '$1 == k { a = $2 } END { print a }' "$CACHE")
+    if [ -z "$ans" ]; then
+        ans=no
+        lsinitramfs "$1" 2>/dev/null | grep -q 'scripts/local-bottom/agbara-snapshot$' && ans=yes
+        echo "$key $ans" >> "$CACHE"
+    fi
+    [ "$ans" = yes ]
+}
+
+# Escolhe o kernel mais novo que tenha módulos no snapshot: define KERNEL, INITRD e DISK
+pick_kernel() {
+    snap=$1; uuid=$2
+    saved="$TOP/@snapshots/.agbara-boot/$uuid"
+    for v in $(ls "$snap/usr/lib/modules" 2>/dev/null | sort -Vr); do
+        [ -f "$snap/usr/lib/modules/$v/modules.dep" ] || continue
+        if [ -f "$R/boot/vmlinuz-$v" ] && [ -f "$R/boot/initrd.img-$v" ] \
+           && has_hook "$R/boot/initrd.img-$v"; then
+            KERNEL="$BOOT_REL/vmlinuz-$v"; INITRD="$BOOT_REL/initrd.img-$v"; DISK=$BOOT_UUID
+            VERSION=$v; return 0
+        fi
+        if [ "$ENCRYPTED" = 0 ] && [ -f "$saved/vmlinuz-$v" ] && [ -f "$saved/initrd.img-$v" ] \
+           && has_hook "$saved/initrd.img-$v"; then
+            KERNEL="/@snapshots/.agbara-boot/$uuid/vmlinuz-$v"
+            INITRD="/@snapshots/.agbara-boot/$uuid/initrd.img-$v"
+            DISK=$ROOT_UUID; VERSION=$v; return 0
+        fi
+    done
+    return 1
+}
+
+# "epoch uuid nome" de cada snapshot de / (os de /home não têm módulos nem fstab)
+list_snapshots() {
+    for d in "$TOP/@snapshots"/*; do
+        name=${d##*/}
+        case "$name" in *[!A-Za-z0-9@._+-]*|-*|'*') continue ;; esac
+        [ -d "$d/usr/lib/modules" ] && [ -f "$d/etc/fstab" ] || continue
+        [ "$(stat -c %i "$d")" = 256 ] || continue          # só subvolumes
+        info=$(btrfs subvolume show "$d") || continue
+        uuid=$(echo "$info" | awk '$1 == "UUID:" { print $2 }')
+        when=$(sed -n 's/^created=//p' "$TOP/@snapshots/.agbara-meta/$uuid.ini" 2>/dev/null)
+        [ -n "$when" ] || when=$(date -d "$(echo "$info" | sed -n 's/.*Creation time:[[:space:]]*//p')" +%s)
+        echo "$when $uuid $name"
+    done
+}
+
+{
+    echo "# Gerado por agbara-snapshots-grub. Não edite."
+    count=0
+    list_snapshots | sort -rn > "$TOP.list"
+    while read -r when uuid name; do
+        [ "$count" -lt "$MAX" ] || break
+        pick_kernel "$TOP/@snapshots/$name" "$uuid" || continue
+        count=$((count + 1))
+        cat <<EOT
+menuentry '$name  ($(date -d "@$when" '+%d/%m/%Y %H:%M'), kernel $VERSION)' --id 'agbara-snap-$uuid' {
+	insmod gzio
+	insmod part_gpt
+	insmod btrfs
+	search --no-floppy --fs-uuid --set=root $DISK
+	linux $KERNEL root=UUID=$ROOT_UUID ro rootflags=subvol=@snapshots/$name agbara.snapshot=1 $GRUB_CMDLINE_LINUX $GRUB_CMDLINE_LINUX_DEFAULT
+	initrd $INITRD
+}
+EOT
+    done < "$TOP.list"
+    rm -f "$TOP.list"
+    if [ "$count" = 0 ]; then
+        echo "menuentry 'Nenhum snapshot inicializável ainda' {"
+        echo "	true"
+        echo "}"
+    fi
+} > "$TMP" && mv -f "$TMP" "$OUT"

@@ -2,7 +2,7 @@
 
 Gerenciador gráfico de snapshots Btrfs (C17 + GTK3).
 
-Versão 1.1.0 · Desenvolvedor: Mateus Calixto · Licença: GPL-3.0-or-later (ver `LICENSE`)
+Versão 1.2.0 · Desenvolvedor: Mateus Calixto · Licença: GPL-3.0-or-later (ver `LICENSE`)
 
 ## Compilar e instalar (Debian Sid)
 
@@ -85,6 +85,24 @@ O `/boot` não faz parte do snapshot, então:
 
 Evite desligar o computador durante a restauração: a troca de `@` é atômica,
 mas a atualização de `/boot` não é.
+
+## Iniciar um snapshot pelo GRUB
+
+No menu de boot, **Snapshots do sistema** lista os 20 snapshots de `/` mais recentes.
+
+- O snapshot inicia somente leitura, com uma camada em memória: o que for
+  alterado em `/` some ao reiniciar, e o `/boot` fica somente leitura.
+- `/home`, `/var/log` e `/var/cache` são os **atuais**, com escrita normal.
+- Para tornar definitivo, abra o Agbara Snapshots nessa sessão, restaure o
+  snapshot e reinicie.
+- Não instale nem atualize programas nessa sessão.
+- Com LUKS, o GRUB não lê a raiz: só aparecem snapshots cujo kernel ainda está
+  em `/boot`.
+- Só aparecem snapshots que tenham um initramfs com o suporte (criado nesta
+  versão ou que use um kernel ainda instalado).
+
+O menu é atualizado ao criar, excluir, importar ou restaurar, e a cada
+`update-grub`.
 
 ## Recuperação por live USB
 

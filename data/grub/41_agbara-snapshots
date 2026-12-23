@@ -1,0 +1,13 @@
+#!/bin/sh
+# Submenu de snapshots do Agbara. Nunca falha: um erro aqui não pode derrubar o update-grub
+# (a restauração desfaz tudo quando o update-grub falha).
+[ -x /usr/libexec/agbara-snapshots-grub ] || exit 0
+/usr/libexec/agbara-snapshots-grub >&2 || echo "Aviso: menu de snapshots não atualizado" >&2
+cat <<'EOT'
+if [ -s ${prefix}/agbara-snapshots.cfg ]; then
+	submenu 'Snapshots do sistema (mudanças ficam só na memória)' {
+		configfile ${prefix}/agbara-snapshots.cfg
+	}
+fi
+EOT
+exit 0

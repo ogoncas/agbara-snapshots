@@ -24,4 +24,9 @@ gboolean boot_apply(const Ctx *c, const char *root, const char *uuid, GError **e
 /* Executa update-grub em chroot no subvolume `subvol`, já restaurado. */
 gboolean boot_update_grub(const Ctx *c, const char *subvol, GError **error);
 
+/* Monta o /boot real como leitura e escrita (ou volta a somente leitura). */
+gboolean boot_set_writable(const Ctx *c, gboolean on, GError **error);
+/* Regenera o submenu de snapshots do GRUB; falhas só geram aviso. */
+void     boot_refresh_menu(const Ctx *c);
+
 #endif

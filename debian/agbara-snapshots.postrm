@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ] && [ -f /boot/grub/grub.cfg ]; then
+    rm -f /boot/grub/agbara-snapshots.cfg
+    rm -rf /var/cache/agbara-snapshots
+    update-grub || echo "Aviso: update-grub falhou" >&2
+fi
+#DEBHELPER#
+exit 0

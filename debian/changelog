@@ -1,3 +1,10 @@
+agbara-snapshots (1.2.0) unstable; urgency=medium
+
+  * Submenu no GRUB para iniciar snapshots, com as mudanças apenas na memória.
+  * Restauração a partir da sessão de um snapshot.
+
+ -- Mateus Calixto <contato@mateuscalixto.com.br>  Tue, 22 Dec 2026 23:30:00 -0300
+
 agbara-snapshots (1.1.0) unstable; urgency=medium
 
   * Primeiro pacote Debian.

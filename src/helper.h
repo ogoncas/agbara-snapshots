@@ -14,6 +14,7 @@ typedef struct {
     char    *sysroot;        /* "/" em produção */
     char    *top;            /* topo (subvolid=5) montado em namespace privado */
     char    *dev_id;         /* major:minor do superbloco */
+    gboolean snapshot_boot;  /* sessão iniciada de um snapshot pelo GRUB */
     Listing *listing;        /* estado atual do sistema de arquivos */
 } Ctx;
 
@@ -22,6 +23,12 @@ char    *run_btrfs(const char *const *args, GError **error);
 char    *abs_in_top(const Ctx *c, const char *rel);
 gboolean ctx_reload(Ctx *c, GError **error);
 SubvolInfo *ctx_find(const Ctx *c, const char *rel, GError **error);
+
+/* Arquivo do sistema de origem: na sessão de snapshot, o do snapshot (não o da memória). */
+char    *sys_file(const Ctx *c, const char *rel);
+
+#define OVERLAY_LOWER "run/agbara-overlay/lower"
+#define RESTORED_FLAG "run/agbara-overlay/restored"
 
 /* helper_ops.c */
 gboolean meta_write(const Ctx *c, const SubvolInfo *s, GError **error);

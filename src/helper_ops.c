@@ -244,7 +244,7 @@ static void move_nested(const Ctx *c, const char *old_abs, const char *new_abs,
 
 static gboolean fstab_uses_subvolid(const Ctx *c, const char *point)
 {
-    g_autofree char *path = g_build_filename(c->sysroot, "etc/fstab", NULL);
+    g_autofree char *path = sys_file(c, "etc/fstab");
     g_autofree char *data = NULL;
     if (!g_file_get_contents(path, &data, NULL, NULL)) return FALSE;
     g_auto(GStrv) lines = g_strsplit(data, "\n", -1);
@@ -272,7 +272,7 @@ static gboolean cmdline_mentions(const Ctx *c, const char *needle)
  * "@". O antigo vira um snapshot "pre-rollback" protegido; o sistema continua
  * rodando nele até reiniciar.
  */
-gboolean op_rollback(Ctx *c, const char *snap, const char *target, GError **error)
+static gboolean do_rollback(Ctx *c, const char *snap, const char *target, GError **error)
 {
     const FsInfo *fs = &c->listing->fs;
     gboolean is_root = !strcmp(target, fs->root_subvol);
@@ -376,6 +376,22 @@ gboolean op_rollback(Ctx *c, const char *snap, const char *target, GError **erro
             g_printerr("Aviso: %s\n", meta_err->message);
     }
     return TRUE;
+}
+
+gboolean op_rollback(Ctx *c, const char *snap, const char *target, GError **error)
+{
+    /* Na sessão de um snapshot o /boot está somente leitura. */
+    gboolean remount = c->snapshot_boot && c->listing->fs.boot_separate;
+    if (remount && !boot_set_writable(c, TRUE, error)) return FALSE;
+    gboolean is_root = !strcmp(target, c->listing->fs.root_subvol);
+    gboolean ok = do_rollback(c, snap, target, error);
+    if (remount) boot_set_writable(c, FALSE, NULL);
+    if (ok && c->snapshot_boot && is_root) {
+        g_autofree char *flag = g_build_filename(c->sysroot, RESTORED_FLAG, NULL);
+        if (!g_file_set_contents(flag, "", 0, NULL))
+            g_printerr("Aviso: reinicie antes de restaurar de novo\n");
+    }
+    return ok;
 }
 
 /* ---------- espaço recuperável ---------- */

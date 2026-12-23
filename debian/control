@@ -8,8 +8,8 @@ Rules-Requires-Root: no
 
 Package: agbara-snapshots
 Architecture: linux-any
-Depends: ${shlibs:Depends}, ${misc:Depends}, btrfs-progs, pkexec, polkitd
-Recommends: grub2-common, xfce-polkit | mate-polkit | lxpolkit | polkit-1-auth-agent
+Depends: ${shlibs:Depends}, ${misc:Depends}, btrfs-progs, pkexec, polkitd, initramfs-tools-core
+Recommends: grub2-common, initramfs-tools, xfce-polkit | mate-polkit | lxpolkit | polkit-1-auth-agent
 Description: graphical Btrfs snapshot manager for Agbara Linux
  GTK 3 application to list, create, delete, protect and restore Btrfs
  snapshots, send and receive backups and apply retention rules.

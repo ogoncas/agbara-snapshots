@@ -1,0 +1,34 @@
+#!/bin/sh
+# Boot de snapshot (agbara.snapshot=1): o snapshot fica somente leitura por baixo e as
+# mudanças vão para a memória. Usa só o que existe em qualquer initramfs (sem sed/grep).
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "${1:-}" in prereqs) prereqs; exit 0 ;; esac
+
+case " $(cat "${AGBARA_CMDLINE:-/proc/cmdline}") " in
+    *" agbara.snapshot=1 "*) ;;
+    *) exit 0 ;;
+esac
+. "${AGBARA_FUNCTIONS:-/scripts/functions}"
+
+O="${AGBARA_RUN:-/run/agbara-overlay}"
+fail() { panic "Agbara: não foi possível iniciar o snapshot ($1)"; exit 1; }
+
+modprobe overlay 2>/dev/null
+mkdir -p "$O"
+mount -t tmpfs -o mode=0755,size=50% tmpfs "$O" || fail tmpfs
+mkdir "$O/lower" "$O/upper" "$O/work"
+mount -o move "$rootmnt" "$O/lower" || fail "mover a raiz"
+mount -t overlay -o "lowerdir=$O/lower,upperdir=$O/upper,workdir=$O/work" overlay "$rootmnt" \
+    || fail overlay
+
+# No fstab da sessão: sem a linha de "/", e /boot somente leitura (o disco real não muda)
+if [ -f "$rootmnt/etc/fstab" ]; then
+    while read -r dev point type opts rest || [ -n "$dev" ]; do
+        case "$dev" in ''|\#*) continue ;; esac
+        [ "$point" = / ] && continue
+        case "$point" in /boot|/boot/efi) opts="$opts,ro" ;; esac
+        echo "$dev $point $type $opts $rest"
+    done < "$rootmnt/etc/fstab" > "$O/fstab"
+    cat "$O/fstab" > "$rootmnt/etc/fstab"
+fi

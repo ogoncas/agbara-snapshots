@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+# Só num sistema instalado (no build da ISO ainda não há grub.cfg).
+# O initramfs vem antes: o menu só lista initrds que já contêm o script de snapshot.
+if [ "$1" = configure ] && [ -f /boot/grub/grub.cfg ]; then
+    update-initramfs -u -k all || echo "Aviso: update-initramfs falhou" >&2
+    update-grub || echo "Aviso: update-grub falhou" >&2
+fi
+#DEBHELPER#
+exit 0

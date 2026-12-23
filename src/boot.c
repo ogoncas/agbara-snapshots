@@ -16,6 +16,7 @@
 
 #define BOOT_DIR_NAME ".agbara-boot"
 #define CHROOT_DIR    "/run/agbara-snapshots/chroot"
+#define GRUB_MENU_BIN "/usr/libexec/agbara-snapshots-grub"
 #define FAIL(code, ...) \
     (g_set_error(error, AGBARA_ERROR, code, __VA_ARGS__), FALSE)
 
@@ -286,4 +287,42 @@ gboolean boot_update_grub(const Ctx *c, const char *subvol, GError **error)
     }
     umount2(CHROOT_DIR, MNT_DETACH);
     return ok;
+}
+
+gboolean boot_set_writable(const Ctx *c, gboolean on, GError **error)
+{
+    g_autofree char *boot = g_build_filename(c->sysroot, "boot", NULL);
+    if (mount(NULL, boot, NULL, MS_REMOUNT | (on ? 0 : MS_RDONLY), NULL) != 0)
+        return FAIL(EXIT_FAILED, "Não foi possível remontar /boot: %s", g_strerror(errno));
+    return TRUE;
+}
+
+void boot_refresh_menu(const Ctx *c)
+{
+    const char *bin = GRUB_MENU_BIN;
+#ifdef AGBARA_TESTING
+    bin = g_getenv("AGBARA_GRUB_MENU");
+#endif
+    if (!bin || access(bin, X_OK) != 0) return;
+    gboolean remount = c->snapshot_boot && c->listing->fs.boot_separate;
+    if (remount && !boot_set_writable(c, TRUE, NULL)) return;
+
+    pid_t pid = fork();
+    if (pid == 0) {
+        char *argv[] = { (char *)bin, NULL };
+        char *env[] = { "LC_ALL=C.UTF-8", "PATH=/usr/sbin:/usr/bin:/sbin:/bin",
+#ifdef AGBARA_TESTING
+                        g_strdup_printf("AGBARA_ROOT=%s", c->sysroot),
+#endif
+                        NULL };
+        /* A saída não pode se misturar ao protocolo. */
+        int null = open("/dev/null", O_WRONLY);
+        if (null >= 0) { dup2(null, 1); dup2(null, 2); }
+        execve(argv[0], argv, env);
+        _exit(127);
+    }
+    int status = 0;
+    if (pid < 0 || waitpid(pid, &status, 0) != pid || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+        g_printerr("Aviso: o menu de snapshots do GRUB não foi atualizado\n");
+    if (remount) boot_set_writable(c, FALSE, NULL);
 }
