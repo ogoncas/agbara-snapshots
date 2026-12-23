@@ -1,0 +1,5 @@
+// Agbara Snapshots: cria um snapshot do sistema antes de o dpkg alterar pacotes.
+// Vale para apt, apt-get, xfce-store, unattended-upgrades etc.
+// Só o código 10 (restauração aguardando reinício) interrompe o APT; qualquer
+// outra falha do programa nunca impede a instalação ou atualização.
+DPkg::Pre-Invoke { "if [ -x @HELPER_PATH@ ]; then @HELPER_PATH@ auto; [ $? -ne 10 ]; fi"; };

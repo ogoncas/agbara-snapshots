@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Agbara Linux</vendor>
+  <action id="org.agbara.snapshots.manage">
+    <description>Manage Btrfs snapshots</description>
+    <description xml:lang="pt_BR">Gerenciar snapshots Btrfs</description>
+    <message>Authentication is required to manage Btrfs snapshots</message>
+    <message xml:lang="pt_BR">Autentique-se para gerenciar os snapshots Btrfs</message>
+    <icon_name>drive-harddisk</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@HELPER_PATH@</annotate>
+  </action>
+</policyconfig>

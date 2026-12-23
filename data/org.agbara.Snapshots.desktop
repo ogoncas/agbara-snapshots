@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Snapshots
+Name[pt_BR]=Snapshots do Sistema
+Comment=Gerenciar snapshots Btrfs
+Exec=agbara-snapshots
+Icon=drive-harddisk
+Terminal=false
+Categories=System;Settings;
+Keywords=btrfs;backup;snapshot;restaurar;rollback;
+StartupNotify=true
